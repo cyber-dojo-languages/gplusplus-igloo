@@ -20,22 +20,25 @@ add_test_framework()
   fi
 }
 
-# Install the newest igloo release. GitHub redirects releases/latest to the
-# newest release's tag, which is resolved here at build time so a rebuild
-# picks up the next release by itself. Tags are named igloo.<version>.
-readonly IGLOO_LATEST_URL=$(curl --silent --fail --output /dev/null --write-out '%{redirect_url}' \
-  https://github.com/joakimkarlsson/igloo/releases/latest)
-readonly IGLOO_TAG="${IGLOO_LATEST_URL##*/}"
-
-# An empty tag means the redirect could not be read or has changed shape,
-# not that igloo stopped releasing, so stop rather than install nothing.
-if [ -z "${IGLOO_TAG}" ]; then
-  echo 'Found no igloo release tag at github.com/joakimkarlsson/igloo' >&2
-  exit 1
-fi
-
 apt-get update
 apt-get install --yes git
+
+# Install the newest igloo release, resolved here at build time so a rebuild
+# picks up the next release by itself. Tags are named igloo.<version>, and
+# the newest is the highest igloo.X.Y.Z tag, not GitHub's releases/latest,
+# which names whichever release was published last, so a patch to an older
+# line would win. git reads the tags without the API, which rate limits by IP.
+readonly IGLOO_TAG=$(git ls-remote --tags --refs https://github.com/joakimkarlsson/igloo.git \
+  | sed --quiet 's|.*refs/tags/\(igloo\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' \
+  | sort --version-sort \
+  | tail -n 1)
+
+# An empty tag means the tags could not be read or have changed shape,
+# not that igloo stopped releasing, so stop rather than install nothing.
+if [ -z "${IGLOO_TAG}" ]; then
+  echo 'Found no igloo.X.Y.Z tag at github.com/joakimkarlsson/igloo' >&2
+  exit 1
+fi
 
 cd /usr/src
 git clone --branch "${IGLOO_TAG}" --recurse-submodules https://github.com/joakimkarlsson/igloo.git
